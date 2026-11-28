@@ -238,3 +238,6 @@ button.p.sm{min-height:36px;padding:0 12px;font-size:13px}
 .hero-sun{position:absolute;right:24px;top:20px;width:54px;height:54px;border-radius:50%;background:#F4C76B;opacity:.9}
 .tiles .tile:last-child:nth-child(odd){grid-column:1/-1}
 @media (min-width:900px){.hero-sun{right:3rem;top:1.6rem;width:5rem;height:5rem}.tiles .tile:last-child:nth-child(odd){grid-column:auto}}
+.search input{min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font:16px system-ui,sans-serif;background:var(--card);color:var(--ink);width:100%}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (min-width:900px){#view>.search{grid-column:1/-1}.search input{min-height:2.4rem;font-size:.95rem}}

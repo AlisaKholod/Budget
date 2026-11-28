@@ -1,6 +1,6 @@
 import * as L from './logic.js';
 import * as S from './store.js';
-import { RECIPES, MEALS, GROUP_ORDER, PANTRY_GROUPS, HOME_GROUPS } from './recipes.js';
+import { RECIPES, MEALS, SOURCES, GROUP_ORDER, PANTRY_GROUPS, HOME_GROUPS } from './recipes.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -12,7 +12,7 @@ const OWNERS = ['Я', 'Муж', 'Даня'];
 const WHEN = ['1–3 мес', '3–6 мес', '6–12 мес', 'Позже'];
 
 const ui = {
-  tab: 'home', recTab: 'list', meal: 'all', recSort: 'score', kidOnly: false, country: 'IL', monthOff: 0, dtab: 'exp', showAll: false,
+  tab: 'home', recTab: 'list', meal: 'all', recSrc: 'all', recQ: '', recSort: 'score', kidOnly: false, country: 'IL', monthOff: 0, dtab: 'exp', showAll: false,
   shopTab: 'weeks', shopOff: 0, openWeek: null, owner: 'Я', wishView: 'list', onlySale: false, trip: null,
 };
 
@@ -100,25 +100,42 @@ function viewRecipes() {
   return tabs + (ui.recTab === 'shop' ? recShop() : recList());
 }
 
-function recList() {
-  const meals = `<div class="f chips">${[['all', 'Все'], ...MEALS.map((m) => [m, m])].map(([v, t]) => `<button class="p sm ${ui.meal === v ? 'on' : ''}" data-act="recMeal" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
-  const opts = `<div class="f"><button class="p sm ${ui.kidOnly ? 'on' : ''}" data-act="recKid">👶 Подходит сыну</button><button class="p sm" data-act="recSort">Сортировка: ${ui.recSort === 'score' ? 'по полезности' : 'по времени'}</button></div>`;
-  let list = RECIPES.filter((r) => (ui.meal === 'all' || r.meal === ui.meal) && (!ui.kidOnly || r.kid));
-  list = [...list].sort((a, b) => (ui.recSort === 'score' ? b.score - a.score || a.time - b.time : a.time - b.time || b.score - a.score));
+const recTime = (r) => (r.approx ? '≈' : '') + r.time + ' мин';
+const recSrc = (r) => r.src + (r.ref ? ', ' + r.ref : '');
+
+function recFiltered() {
+  const q = ui.recQ.trim().toLowerCase();
+  const list = RECIPES.filter((r) => (ui.meal === 'all' || r.meal === ui.meal) && (ui.recSrc === 'all' || r.src === ui.recSrc) && (!ui.kidOnly || r.kid)
+    && (!q || r.name.toLowerCase().includes(q) || r.ing.some((i) => i[0].toLowerCase().includes(q))));
+  return list.sort((a, b) => (ui.recSort === 'score' ? b.score - a.score || a.time - b.time : a.time - b.time || b.score - a.score));
+}
+
+function recCards() {
+  const list = recFiltered();
   const cards = list.map((r) => {
     const k = rec.sel[r.id] || 0;
     return `<div class="c rc clk ${k ? 'picked' : ''}" role="button" tabindex="0" data-act="recOpen" data-v="${r.id}" aria-label="Открыть рецепт: ${esc(r.name)}">
       <div class="row"><span class="b">${esc(r.meal)}</span>${scoreBadge(r.score)}</div>
       <b class="rc-name">${esc(r.name)}</b>
-      <div class="m">⏱ ${r.time} мин · ${r.serves} порц.${r.kid ? ' · 👶' : ''}</div>
+      <div class="m">⏱ ${recTime(r)} · ${r.serves} порц.${r.kid ? ' · 👶' : ''}</div>
       <div class="m">${esc(r.why)}</div>
+      <div class="m sub">${esc(recSrc(r))}</div>
       ${k
         ? `<div class="f qty"><button class="q" data-act="recMinus" data-v="${r.id}" aria-label="Меньше">−</button><b>В списке${k > 1 ? ' ×' + k : ''}</b><button class="q" data-act="recPlus" data-v="${r.id}" aria-label="Больше">+</button></div>`
         : `<button class="o sm" data-act="recPlus" data-v="${r.id}">+ В список покупок</button>`}
     </div>`;
   }).join('');
-  const note = '<div class="m">Оценка полезности — 1–5 по правилам курса: овощи, белок, клетчатка, меньше соли и сахара. Рецепты из сборников «84 рецепта» и «Горячие блюда» добавятся позже.</div>';
-  return meals + opts + `<div class="cards">${cards || '<div class="m">Под эти фильтры рецептов нет.</div>'}</div>` + note;
+  return `<div class="m">Найдено: ${list.length}</div>` + (cards || '<div class="m">Под эти фильтры рецептов нет.</div>');
+}
+
+function recList() {
+  const chip = (act, cur, v, t) => `<button class="p sm ${cur === v ? 'on' : ''}" data-act="${act}" data-v="${esc(v)}">${esc(t)}</button>`;
+  const search = `<label class="fld search"><span class="sr">Поиск рецепта</span><input type="search" id="recQ" placeholder="🔎 Блюдо или продукт: курица, чечевица…" value="${esc(ui.recQ)}" autocomplete="off"></label>`;
+  const meals = `<div class="f chips">${[['all', 'Все'], ...MEALS.map((m) => [m, m])].map(([v, t]) => chip('recMeal', ui.meal, v, t)).join('')}</div>`;
+  const srcs = `<div class="f chips">${[['all', 'Все источники'], ...SOURCES.map((x) => [x, x])].map(([v, t]) => chip('recSrcSet', ui.recSrc, v, t)).join('')}</div>`;
+  const opts = `<div class="f"><button class="p sm ${ui.kidOnly ? 'on' : ''}" data-act="recKid">👶 Подходит сыну</button><button class="p sm" data-act="recSort">Сортировка: ${ui.recSort === 'score' ? 'по полезности' : 'по времени'}</button></div>`;
+  const note = '<div class="m">Оценка полезности 1–5 — по правилам курса: овощи, белок, клетчатка, меньше соли и сахара. «≈» — время примерное, в брошюре его нет.</div>';
+  return search + meals + srcs + opts + `<div class="cards" id="recCards">${recCards()}</div>` + note;
 }
 
 function recShop() {
@@ -160,14 +177,15 @@ function openRecipe(r) {
   const m = $('#modal');
   m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.name)}">
     <div class="row"><h2>${esc(r.name)}</h2><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
-    <div class="f"><span class="b">${esc(r.meal)}</span><span class="b">⏱ ${r.time} мин</span><span class="b">${r.serves} порц.</span></div>
+    <div class="f"><span class="b">${esc(r.meal)}</span><span class="b">⏱ ${recTime(r)}</span><span class="b">${r.serves} порц.</span></div>
     <div class="c in"><div class="row"><b>Полезность</b>${scoreBadge(r.score)}</div><div class="m">${esc(r.why)}</div></div>
     ${r.kidNote ? `<div class="m">${r.kid ? '👶' : '⚠️'} ${esc(r.kidNote)}</div>` : ''}
     <h2>Ингредиенты</h2>
     <div class="items">${r.ing.map(([n, q, u]) => `<div class="it"><span class="nm">${esc(n)}</span><span class="pf">${esc(L.fmtQty(q, u, q == null))}</span></div>`).join('')}</div>
     <h2>Как готовить</h2>
     <ol class="steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
-    <div class="m">Источник: ${esc(r.src)}</div>
+    ${r.note ? `<div class="m">ℹ️ ${esc(r.note)}</div>` : ''}
+    <div class="m">Источник: ${esc(recSrc(r))}</div>
     <button class="primary" data-act="recToggle" data-v="${r.id}">${k ? '✓ В списке — убрать' : '+ В список покупок'}</button>
   </div>`;
   m.hidden = false;
@@ -1066,6 +1084,7 @@ const ACTIONS = {
   },
   recTab: (v) => { ui.recTab = v; render(); },
   recMeal: (v) => { ui.meal = v; render(); },
+  recSrcSet: (v) => { ui.recSrc = v; render(); },
   recKid: () => { ui.kidOnly = !ui.kidOnly; render(); },
   recSort: () => { ui.recSort = ui.recSort === 'score' ? 'time' : 'score'; render(); },
   recOpen: (v) => { const r = recById(v); if (r) openRecipe(r); },
@@ -1086,6 +1105,12 @@ document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
   if (el && ACTIONS[el.dataset.act]) ACTIONS[el.dataset.act](el.dataset.v, el);
   else if (e.target.id === 'modal') closeModal();
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'recQ') return;
+  ui.recQ = e.target.value;
+  const box = $('#recCards');
+  if (box) box.innerHTML = recCards();
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeModal();
