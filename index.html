@@ -13,17 +13,19 @@
 <title>Бюджет</title>
 </head>
 <body>
-<header class="hdr"><h1 id="title">Бюджет</h1><button class="gear" data-act="settings" aria-label="Настройки">⚙</button></header>
+<header class="hdr"><h1 id="title">Главная</h1><button class="gear" data-act="settings" aria-label="Настройки">⚙</button></header>
 <div id="sync" class="sync" role="progressbar" aria-label="Обновляю данные" hidden></div>
 <div id="banners"></div>
 <div id="loading" class="m pad">Загружаю…</div>
 <main id="view"></main>
 <button id="fab" class="fab" data-act="addOp" aria-label="Добавить операцию">+ Операция</button>
-<nav class="nav" aria-label="Разделы"><div class="brand">Семейный бюджет</div>
-  <button data-v="budget" class="on"><span class="ic" aria-hidden="true">💰</span> Бюджет</button>
-  <button data-v="shop"><span class="ic" aria-hidden="true">🛒</span> Покупки</button>
-  <button data-v="wish"><span class="ic" aria-hidden="true">🎁</span> Вишлист</button>
-  <button data-v="travel"><span class="ic" aria-hidden="true">✈️</span> Путешествия</button>
+<nav class="nav" aria-label="Разделы"><div class="brand">Наш дом</div>
+  <button data-v="home" class="on"><span class="ic" aria-hidden="true">🏠</span> <span class="lb">Главная</span></button>
+  <button data-v="budget"><span class="ic" aria-hidden="true">💰</span> <span class="lb">Бюджет</span></button>
+  <button data-v="shop"><span class="ic" aria-hidden="true">🛒</span> <span class="lb">Покупки</span></button>
+  <button data-v="recipes"><span class="ic" aria-hidden="true">🥗</span> <span class="lb">Рецепты</span></button>
+  <button data-v="wish"><span class="ic" aria-hidden="true">🎁</span> <span class="lb">Вишлист</span></button>
+  <button data-v="travel"><span class="ic" aria-hidden="true">✈️</span> <span class="lb">Поездки</span></button>
 </nav>
 <div id="modal" class="modal" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>

@@ -1,7 +1,7 @@
 // Service worker: оболочка приложения работает без сети, данные из таблицы не кешируются здесь
 // (последний ответ таблицы хранит само приложение в localStorage).
-const CACHE = 'budget-shell-v1';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'budget-shell-v2';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/recipes.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

@@ -313,3 +313,44 @@ export function gmapsDirUrl(names) {
 export function gmapsPlaceUrl(name) {
   return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(name);
 }
+
+// ---------- Рецепты ----------
+
+// Сводный список покупок по выбранным рецептам.
+// sel: { id рецепта: сколько раз готовим (1, 2, …) }. Одинаковые продукты с одной единицей складываются.
+export function shoppingList(sel, recipes, groupOrder = []) {
+  const map = new Map();
+  for (const r of recipes) {
+    const k = Number(sel[r.id]) || 0;
+    if (k <= 0) continue;
+    for (const [name, q, u, group] of r.ing) {
+      const key = name.toLowerCase() + '|' + (u || '');
+      const cur = map.get(key) || { key, name, u: u || '', group: group || 'Прочее', q: 0, any: false, from: [] };
+      if (q == null) cur.any = true;
+      else cur.q += q * k;
+      if (!cur.from.includes(r.name)) cur.from.push(r.name);
+      map.set(key, cur);
+    }
+  }
+  const rank = (g) => { const i = groupOrder.indexOf(g); return i < 0 ? groupOrder.length : i; };
+  const groups = new Map();
+  for (const it of [...map.values()].sort((a, b) => rank(a.group) - rank(b.group) || a.name.localeCompare(b.name, 'ru'))) {
+    if (!groups.has(it.group)) groups.set(it.group, []);
+    groups.get(it.group).push(it);
+  }
+  return [...groups].map(([name, items]) => ({ name, items }));
+}
+
+// «1500 г» → «1,5 кг», «0,5 шт.», «по вкусу».
+export function fmtQty(q, u, any = false) {
+  if (!q) return any ? 'по вкусу' : '';
+  let v = q;
+  let unit = u;
+  if (u === 'г' && q >= 1000) { v = q / 1000; unit = 'кг'; }
+  if (u === 'л' && q < 1) { v = q * 1000; unit = 'мл'; }
+  const r = Math.round(v * 100) / 100;
+  const s = String(r).replace('.', ',');
+  return (unit ? s + ' ' + unit : s) + (any ? ' + по вкусу' : '');
+}
+
+export const stars = (n) => '★'.repeat(Math.max(0, Math.min(5, n))) + '☆'.repeat(5 - Math.max(0, Math.min(5, n)));

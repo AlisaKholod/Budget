@@ -1,5 +1,6 @@
 import * as L from './logic.js';
 import * as S from './store.js';
+import { RECIPES, MEALS, GROUP_ORDER, PANTRY_GROUPS, HOME_GROUPS } from './recipes.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,7 +12,7 @@ const OWNERS = ['Я', 'Муж', 'Даня'];
 const WHEN = ['1–3 мес', '3–6 мес', '6–12 мес', 'Позже'];
 
 const ui = {
-  tab: 'budget', country: 'IL', monthOff: 0, dtab: 'exp', showAll: false,
+  tab: 'home', recTab: 'list', meal: 'all', recSort: 'score', kidOnly: false, country: 'IL', monthOff: 0, dtab: 'exp', showAll: false,
   shopTab: 'weeks', shopOff: 0, openWeek: null, owner: 'Я', wishView: 'list', onlySale: false, trip: null,
 };
 
@@ -34,6 +35,142 @@ function toast(msg) {
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 5000);
+}
+
+// ---------- Главная ----------
+
+const SECTIONS = [
+  ['budget', '💰', 'Бюджет', 'Израиль и Россия, план и факт'],
+  ['shop', '🛒', 'Покупки', 'Недели, список и скидки'],
+  ['recipes', '🥗', 'Рецепты', 'Выбрать блюда и собрать список'],
+  ['wish', '🎁', 'Вишлист', 'Хотелки и накопления'],
+  ['travel', '✈️', 'Путешествия', 'Поездки, жильё, маршруты'],
+];
+
+// Блоки главной. Пока это заголовки, содержимое добавим по пунктам.
+const HOME_BLOCKS = [
+  ['Деньги в этом месяце', 'Здесь появится короткая сводка бюджета.'],
+  ['Покупки на неделю', 'Здесь будет план закупки и что осталось купить.'],
+  ['Что готовим', 'Здесь будут выбранные рецепты на неделю.'],
+  ['Ближайшая поездка', 'Здесь будет обратный отсчёт и бюджет поездки.'],
+  ['Хотелки', 'Здесь будет прогресс накоплений.'],
+  ['Заметки семьи', 'Место для общих напоминаний.'],
+];
+
+function greeting() {
+  const h = today.getHours();
+  return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+}
+
+function viewHome() {
+  const date = today.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `
+  <section class="hero">
+    <span class="hero-sun" aria-hidden="true"></span>
+    <svg class="hero-art" viewBox="0 0 400 160" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 118 C70 84 130 94 200 112 S330 138 400 98 V160 H0Z" fill="#9CCFC4" opacity=".55"/>
+      <path d="M0 138 C90 108 170 124 250 138 S360 150 400 128 V160 H0Z" fill="#0F766E" opacity=".32"/>
+    </svg>
+    <div class="hero-txt"><span class="m cap">${esc(date)}</span><h2 class="hero-h">${greeting()}!</h2><span class="m">Наш дом: деньги, покупки, еда и планы</span></div>
+  </section>
+  <section class="home-sec"><h2 class="sec-h">Разделы</h2>
+    <div class="tiles">${SECTIONS.map(([v, ic, t, d]) => `<button class="tile" data-act="nav" data-v="${v}"><span class="tile-ic" aria-hidden="true">${ic}</span><b>${t}</b><span class="m">${d}</span></button>`).join('')}</div>
+  </section>
+  <section class="home-sec"><h2 class="sec-h">Сводка</h2>
+    <div class="blocks">${HOME_BLOCKS.map(([t, d]) => `<div class="c block"><h2>${esc(t)}</h2><div class="m">${esc(d)}</div></div>`).join('')}</div>
+  </section>`;
+}
+
+// ---------- Рецепты ----------
+
+// Выбор рецептов и «есть дома» хранятся на этом устройстве.
+const REC_LS = 'budget.recipes.v1';
+const rec = (() => {
+  try { return Object.assign({ sel: {}, have: {} }, JSON.parse(localStorage.getItem(REC_LS) || '{}')); } catch (e) { return { sel: {}, have: {} }; }
+})();
+const saveRec = () => { try { localStorage.setItem(REC_LS, JSON.stringify(rec)); } catch (e) { /* хранилище недоступно */ } };
+const recById = (id) => RECIPES.find((r) => r.id === id);
+const selCount = () => Object.values(rec.sel).filter((k) => k > 0).length;
+
+const scoreBadge = (n) => `<span class="stars s${n}" title="Полезность ${n} из 5" aria-label="Полезность ${n} из 5">${L.stars(n)}</span>`;
+
+function viewRecipes() {
+  const n = selCount();
+  const tabs = `<div class="f"><button class="p ${ui.recTab === 'list' ? 'on' : ''}" data-act="recTab" data-v="list">Рецепты · ${RECIPES.length}</button><button class="p ${ui.recTab === 'shop' ? 'on' : ''}" data-act="recTab" data-v="shop">🧺 Список покупок${n ? ' · ' + n + ' блюд' : ''}</button></div>`;
+  return tabs + (ui.recTab === 'shop' ? recShop() : recList());
+}
+
+function recList() {
+  const meals = `<div class="f chips">${[['all', 'Все'], ...MEALS.map((m) => [m, m])].map(([v, t]) => `<button class="p sm ${ui.meal === v ? 'on' : ''}" data-act="recMeal" data-v="${esc(v)}">${esc(t)}</button>`).join('')}</div>`;
+  const opts = `<div class="f"><button class="p sm ${ui.kidOnly ? 'on' : ''}" data-act="recKid">👶 Подходит сыну</button><button class="p sm" data-act="recSort">Сортировка: ${ui.recSort === 'score' ? 'по полезности' : 'по времени'}</button></div>`;
+  let list = RECIPES.filter((r) => (ui.meal === 'all' || r.meal === ui.meal) && (!ui.kidOnly || r.kid));
+  list = [...list].sort((a, b) => (ui.recSort === 'score' ? b.score - a.score || a.time - b.time : a.time - b.time || b.score - a.score));
+  const cards = list.map((r) => {
+    const k = rec.sel[r.id] || 0;
+    return `<div class="c rc clk ${k ? 'picked' : ''}" role="button" tabindex="0" data-act="recOpen" data-v="${r.id}" aria-label="Открыть рецепт: ${esc(r.name)}">
+      <div class="row"><span class="b">${esc(r.meal)}</span>${scoreBadge(r.score)}</div>
+      <b class="rc-name">${esc(r.name)}</b>
+      <div class="m">⏱ ${r.time} мин · ${r.serves} порц.${r.kid ? ' · 👶' : ''}</div>
+      <div class="m">${esc(r.why)}</div>
+      ${k
+        ? `<div class="f qty"><button class="q" data-act="recMinus" data-v="${r.id}" aria-label="Меньше">−</button><b>В списке${k > 1 ? ' ×' + k : ''}</b><button class="q" data-act="recPlus" data-v="${r.id}" aria-label="Больше">+</button></div>`
+        : `<button class="o sm" data-act="recPlus" data-v="${r.id}">+ В список покупок</button>`}
+    </div>`;
+  }).join('');
+  const note = '<div class="m">Оценка полезности — 1–5 по правилам курса: овощи, белок, клетчатка, меньше соли и сахара. Рецепты из сборников «84 рецепта» и «Горячие блюда» добавятся позже.</div>';
+  return meals + opts + `<div class="cards">${cards || '<div class="m">Под эти фильтры рецептов нет.</div>'}</div>` + note;
+}
+
+function recShop() {
+  const chosen = RECIPES.filter((r) => rec.sel[r.id] > 0);
+  if (!chosen.length) return '<section class="c"><h2>Список пока пуст</h2><div class="m">Открой вкладку «Рецепты» и нажми «+ В список покупок» у блюд, которые хочешь приготовить.</div><button class="o" data-act="recTab" data-v="list">Выбрать рецепты</button></section>';
+  const groups = L.shoppingList(rec.sel, RECIPES, GROUP_ORDER);
+  const buy = groups.filter((g) => !PANTRY_GROUPS.includes(g.name) && !HOME_GROUPS.includes(g.name));
+  const pantry = groups.filter((g) => PANTRY_GROUPS.includes(g.name));
+  const home = groups.filter((g) => HOME_GROUPS.includes(g.name));
+  const left = buy.reduce((s, g) => s + g.items.filter((i) => !rec.have[i.key]).length, 0);
+  const line = (i) => `<label class="sl ${rec.have[i.key] ? 'done' : ''}"><input type="checkbox" data-act="recHave" data-v="${esc(i.key)}" ${rec.have[i.key] ? 'checked' : ''}><span class="grow">${esc(i.name)}<span class="m sub">${esc(i.from.join(', '))}</span></span><b>${esc(L.fmtQty(i.q, i.u, i.any))}</b></label>`;
+  const block = (g) => `<div class="m top cap">${esc(g.name)}</div>${g.items.map(line).join('')}`;
+  return `
+  <section class="c"><div class="row"><h2>Выбрано блюд: ${chosen.length}</h2><button class="o sm" data-act="recClear">Очистить</button></div>
+    <div class="f">${chosen.map((r) => `<span class="b">${esc(r.name)}${rec.sel[r.id] > 1 ? ' ×' + rec.sel[r.id] : ''}</span>`).join('')}</div></section>
+  <section class="c"><div class="row"><h2>Купить</h2><span class="m">осталось ${left}</span></div>
+    <div class="m">Отметь, что уже есть дома или куплено.</div>
+    ${buy.map(block).join('') || '<div class="m">Покупать ничего не нужно.</div>'}
+    <div class="f top"><button class="primary" data-act="recCopy">📋 Скопировать список</button>${navigator.share ? '<button class="o" data-act="recShare">Отправить</button>' : ''}</div>
+  </section>
+  ${pantry.length ? `<section class="c"><h2>Проверь дома</h2><div class="m">Специи и масло обычно есть, проверь, хватит ли.</div>${pantry.map((g) => g.items.map(line).join('')).join('')}</section>` : ''}
+  ${home.length ? `<section class="c"><h2>Из заготовок</h2><div class="m">Это не покупаем: берём из холодильника или морозилки.</div>${home.map((g) => g.items.map((i) => `<div class="row"><span>${esc(i.name)}<span class="m sub">${esc(i.from.join(', '))}</span></span><b>${esc(L.fmtQty(i.q, i.u, i.any))}</b></div>`).join('')).join('')}</section>` : ''}`;
+}
+
+function recText() {
+  const groups = L.shoppingList(rec.sel, RECIPES, GROUP_ORDER).filter((g) => !HOME_GROUPS.includes(g.name));
+  const lines = ['Список покупок'];
+  for (const g of groups) {
+    const items = g.items.filter((i) => !rec.have[i.key]);
+    if (!items.length) continue;
+    lines.push('', g.name + (PANTRY_GROUPS.includes(g.name) ? ' (проверить дома)' : '') + ':');
+    for (const i of items) lines.push('— ' + i.name + (L.fmtQty(i.q, i.u, i.any) ? ' — ' + L.fmtQty(i.q, i.u, i.any) : ''));
+  }
+  return lines.join('\n');
+}
+
+function openRecipe(r) {
+  const k = rec.sel[r.id] || 0;
+  const m = $('#modal');
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(r.name)}">
+    <div class="row"><h2>${esc(r.name)}</h2><button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+    <div class="f"><span class="b">${esc(r.meal)}</span><span class="b">⏱ ${r.time} мин</span><span class="b">${r.serves} порц.</span></div>
+    <div class="c in"><div class="row"><b>Полезность</b>${scoreBadge(r.score)}</div><div class="m">${esc(r.why)}</div></div>
+    ${r.kidNote ? `<div class="m">${r.kid ? '👶' : '⚠️'} ${esc(r.kidNote)}</div>` : ''}
+    <h2>Ингредиенты</h2>
+    <div class="items">${r.ing.map(([n, q, u]) => `<div class="it"><span class="nm">${esc(n)}</span><span class="pf">${esc(L.fmtQty(q, u, q == null))}</span></div>`).join('')}</div>
+    <h2>Как готовить</h2>
+    <ol class="steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+    <div class="m">Источник: ${esc(r.src)}</div>
+    <button class="primary" data-act="recToggle" data-v="${r.id}">${k ? '✓ В списке — убрать' : '+ В список покупок'}</button>
+  </div>`;
+  m.hidden = false;
 }
 
 // ---------- Бюджет ----------
@@ -320,8 +457,8 @@ function lodgingCard(t) {
 
 // ---------- Отрисовка ----------
 
-const VIEWS = { budget: viewBudget, shop: viewShop, wish: viewWish, travel: viewTravel };
-const TITLES = { budget: 'Бюджет', shop: 'Покупки', wish: 'Вишлист', travel: 'Путешествия' };
+const VIEWS = { home: viewHome, budget: viewBudget, shop: viewShop, recipes: viewRecipes, wish: viewWish, travel: viewTravel };
+const TITLES = { home: 'Главная', budget: 'Бюджет', shop: 'Покупки', recipes: 'Рецепты', wish: 'Вишлист', travel: 'Путешествия' };
 
 function render() {
   const scroll = window.scrollY;
@@ -927,6 +1064,20 @@ const ACTIONS = {
     if (err) toast(err);
     render();
   },
+  recTab: (v) => { ui.recTab = v; render(); },
+  recMeal: (v) => { ui.meal = v; render(); },
+  recKid: () => { ui.kidOnly = !ui.kidOnly; render(); },
+  recSort: () => { ui.recSort = ui.recSort === 'score' ? 'time' : 'score'; render(); },
+  recOpen: (v) => { const r = recById(v); if (r) openRecipe(r); },
+  recPlus: (v) => { rec.sel[v] = (rec.sel[v] || 0) + 1; saveRec(); render(); },
+  recMinus: (v) => { rec.sel[v] = Math.max(0, (rec.sel[v] || 0) - 1); if (!rec.sel[v]) delete rec.sel[v]; saveRec(); render(); },
+  recToggle: (v) => { if (rec.sel[v]) delete rec.sel[v]; else rec.sel[v] = 1; saveRec(); closeModal(); render(); toast(rec.sel[v] ? 'Добавлено в список покупок.' : 'Убрано из списка.'); },
+  recHave: (v, el) => { if (el.checked) rec.have[v] = true; else delete rec.have[v]; saveRec(); render(); },
+  recClear: () => openForm({ title: 'Очистить список?', fields: [], submit: 'Очистить', hint: 'Выбранные блюда и отметки «есть дома» сбросятся.', onSubmit: () => { rec.sel = {}; rec.have = {}; saveRec(); return ''; } }),
+  recCopy: async () => {
+    try { await navigator.clipboard.writeText(recText()); toast('Список скопирован.'); } catch (e) { toast('Не получилось скопировать: браузер не дал доступ к буферу.'); }
+  },
+  recShare: async () => { try { await navigator.share({ title: 'Список покупок', text: recText() }); } catch (e) { /* отменено */ } },
   settings: () => formSettings(),
 };
 
