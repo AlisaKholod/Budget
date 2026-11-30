@@ -353,23 +353,48 @@ function viewWish() {
       <div class="cards">${cards || '<div class="m">Пока пусто. Нажми «Куплено» на карточке, когда купите.</div>'}</div>`;
   }
   const list = mine.filter(({ w }) => !w.bought && (!ui.onlySale || (L.wishSite(w) && L.wishSite(w).gain > 0)));
-  const cards = list.map(({ w, i }) => {
-    const goal = L.wishGoal(w);
+  const tiles = list.map(({ w, i }, n) => {
     const ws = L.wishSite(w);
-    const link = safeUrl(w.link);
-    return `<section class="c"><div class="f">${img(w.image, w.name)}<div class="grow"><div class="row"><h2>${esc(w.name)}</h2>${badge(w.priority || 'Средний')}</div>
-      <div class="m">Моя цена ${L.fmt(L.num(w.price), w.currency)}</div>
-      ${ws ? `<div class="m">${esc(w.saleStore || 'Цена на сайте')}: <b>${L.fmt(ws.site, w.currency)}</b></div>${ws.gain > 0 ? badge(`Выгода ${L.fmt(ws.gain, w.currency)} (${ws.pct}%)`, 'ok') : ws.gain < 0 ? badge(`Дороже на ${L.fmt(-ws.gain, w.currency)}`, 'bad') : badge('Как у тебя в плане')}` : badge('Цена на сайте не указана')}
-      ${w.desc ? `<div class="m">${esc(w.desc)}</div>` : ''}
-      ${link ? `<a class="lnk" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Ссылка на магазин ↗</a>` : ''}
-      ${w.when ? badge('Купить: ' + w.when) : ''}</div></div>
-      ${bar(L.wishProgress(w))}
-      <div class="row"><span class="m">Накоплено ${L.fmt(L.num(w.saved), w.currency)} из ${L.fmt(goal, w.currency)}</span><button class="o sm" data-act="wishPlus" data-v="${i}">+100 ${esc(w.currency)}</button></div>
-      <div class="f"><button class="primary sm" data-act="wishBuy" data-v="${i}">✓ Куплено</button><button class="o sm" data-act="wishEdit" data-v="${i}">Изменить</button>${link ? `<button class="o sm" data-act="wishRefresh" data-v="${i}">↻ Цена</button>` : ''}<button class="o sm" data-act="wishDel" data-v="${i}">Удалить</button></div></section>`;
+    const u = safeUrl(w.image);
+    const hue = [...String(w.name)].reduce((a, c) => a + c.charCodeAt(0), 0) % WALL_COLORS.length;
+    const photo = u
+      ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+      : `<div class="wph" style="height:${WALL_H[n % WALL_H.length]}px;background:${WALL_COLORS[hue]}">${esc(String(w.name || '?').charAt(0).toUpperCase())}</div>`;
+    const price = L.num(w.price) ? L.fmt(L.num(w.price), w.currency) : '';
+    return `<button class="wt" data-act="wishOpen" data-v="${i}" aria-label="${esc(w.name)}">
+      <div class="wp">${photo}${price ? `<span class="wpr">${esc(price)}</span>` : ''}${ws && ws.gain > 0 ? `<span class="wsl">−${esc(L.fmt(ws.gain, w.currency))}</span>` : ''}</div>
+      <div class="wn">${esc(w.name)}</div></button>`;
   }).join('');
   return `<div class="f">${tabs}</div>${views}
   <div class="f"><button class="primary grow" data-act="addWish">+ Добавить хотелку</button><button class="p ${ui.onlySale ? 'on' : ''}" data-act="onlySale">Только выгодные</button></div>
-  <div class="cards">${cards || '<div class="m">Здесь пока пусто.</div>'}</div>`;
+  ${tiles ? `<div class="wall">${tiles}</div>` : '<div class="m">Здесь пока пусто.</div>'}`;
+}
+
+const WALL_COLORS = ['#7F77DD', '#D85A30', '#1D9E75', '#D4537E', '#378ADD', '#BA7517', '#534AB7', '#0F6E56'];
+const WALL_H = [200, 130, 160, 120, 180, 150];
+
+// Карточка хотелки: всё подробное спрятано сюда
+function openWishCard(i) {
+  const w = S.data.wishes[i];
+  if (!w) return;
+  const goal = L.wishGoal(w);
+  const ws = L.wishSite(w);
+  const link = safeUrl(w.link);
+  const u = safeUrl(w.image);
+  const hue = [...String(w.name)].reduce((a, c) => a + c.charCodeAt(0), 0) % WALL_COLORS.length;
+  const m = $('#modal');
+  m.innerHTML = `<div class="sheet wcard" role="dialog" aria-modal="true" aria-label="${esc(w.name)}">
+    <div class="wbig">${u ? `<img src="${esc(u)}" alt="" referrerpolicy="no-referrer">` : `<div class="wph" style="height:220px;background:${WALL_COLORS[hue]}">${esc(String(w.name || '?').charAt(0).toUpperCase())}</div>`}<button type="button" class="x" data-act="close" aria-label="Закрыть">×</button></div>
+    <div class="row"><h2>${esc(w.name)}</h2>${badge(w.priority || 'Средний')}</div>
+    <div class="m">Моя цена ${L.fmt(L.num(w.price), w.currency)}</div>
+    ${ws ? `<div class="m">${esc(w.saleStore || 'Цена на сайте')}: <b>${L.fmt(ws.site, w.currency)}</b></div>${ws.gain > 0 ? badge(`Выгода ${L.fmt(ws.gain, w.currency)} (${ws.pct}%)`, 'ok') : ws.gain < 0 ? badge(`Дороже на ${L.fmt(-ws.gain, w.currency)}`, 'bad') : badge('Как у тебя в плане')}` : badge('Цена на сайте не указана')}
+    ${w.desc ? `<div class="m">${esc(w.desc)}</div>` : ''}
+    ${w.when ? badge('Купить: ' + w.when) : ''}
+    ${link ? `<a class="lnk" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Ссылка на магазин ↗</a>` : ''}
+    ${bar(L.wishProgress(w))}
+    <div class="row"><span class="m">Накоплено ${L.fmt(L.num(w.saved), w.currency)} из ${L.fmt(goal, w.currency)}</span><button class="o sm" data-act="wcPlus" data-v="${i}">+100 ${esc(w.currency)}</button></div>
+    <div class="f"><button class="primary sm" data-act="wcDo" data-v="wishBuy:${i}">✓ Куплено</button><button class="o sm" data-act="wcDo" data-v="wishEdit:${i}">Изменить</button>${link ? `<button class="o sm" data-act="wcRefresh" data-v="${i}">↻ Цена</button>` : ''}<button class="o sm" data-act="wcDo" data-v="wishDel:${i}">Удалить</button></div></div>`;
+  m.hidden = false;
 }
 
 // ---------- Путешествия ----------
@@ -1081,6 +1106,10 @@ const ACTIONS = {
     render();
   },
   wishView: (v) => { ui.wishView = v; render(); },
+  wishOpen: (v) => openWishCard(+v),
+  wcDo: (v) => { const [act, i] = String(v).split(':'); closeModal(); ACTIONS[act](i); },
+  wcPlus: async (v) => { await ACTIONS.wishPlus(v); openWishCard(+v); },
+  wcRefresh: async (v) => { await ACTIONS.wishRefresh(v); openWishCard(+v); },
   wishBuy: async (v) => {
     const w = S.data.wishes[+v];
     if (!w) return;

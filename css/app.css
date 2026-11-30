@@ -255,3 +255,17 @@ button.p.sm{min-height:36px;padding:0 12px;font-size:13px}
 .cards.gallery .sref h2{font-size:14px}
 .cards.gallery>.m{grid-column:1/-1}
 @media (min-width:900px){.cards.gallery .sref{padding:.7rem}.cards.gallery .sref h2{font-size:1rem}}
+
+/* Вишлист: фото-стена */
+.wall{columns:2;column-gap:10px}
+.wt{display:block;width:100%;break-inside:avoid;margin:0 0 10px;padding:0;border:0;background:none;text-align:left;color:inherit}
+.wp{position:relative;border-radius:16px;overflow:hidden;background:#EFEBE4}
+.wp img{display:block;width:100%;height:auto}
+.wph{display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.85);font-size:44px;font-weight:700}
+.wpr{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:2px 8px;border-radius:99px}
+.wsl{position:absolute;right:8px;top:8px;background:#0F766E;color:#fff;font-size:11px;padding:2px 7px;border-radius:99px}
+.wn{font-size:13px;margin:4px 2px 0}
+.wbig{position:relative;border-radius:16px;overflow:hidden;margin:-4px -4px 0}
+.wbig img{display:block;width:100%;max-height:50vh;object-fit:cover}
+.wbig .x{position:absolute;right:8px;top:8px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:22px}
+@media (min-width:900px){.wall{columns:5;column-gap:.9rem}.wt{margin-bottom:.9rem}.wph{font-size:3rem}}
