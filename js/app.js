@@ -13,7 +13,7 @@ const WHEN = ['1–3 мес', '3–6 мес', '6–12 мес', 'Позже'];
 
 const ui = {
   tab: 'home', recTab: 'list', meal: 'all', recSrc: 'all', recQ: '', recSort: 'score', kidOnly: false, country: 'IL', monthOff: 0, dtab: 'exp', showAll: false,
-  shopTab: 'weeks', shopOff: 0, openWeek: null, owner: 'Я', wishView: 'list', onlySale: false, trip: null,
+  shopTab: 'weeks', shopOff: 0, openWeek: null, owner: 'Я', wishView: 'list', sOwner: 'Я', sKind: 'Референс', sCat: '', onlySale: false, trip: null,
 };
 
 // ---------- Мелкие помощники ----------
@@ -475,8 +475,79 @@ function lodgingCard(t) {
 
 // ---------- Отрисовка ----------
 
-const VIEWS = { home: viewHome, budget: viewBudget, shop: viewShop, recipes: viewRecipes, wish: viewWish, travel: viewTravel };
-const TITLES = { home: 'Главная', budget: 'Бюджет', shop: 'Покупки', recipes: 'Рецепты', wish: 'Вишлист', travel: 'Путешествия' };
+// ---------- Стиль: референсы, покупки одежды, сайты ----------
+const STYLE_KINDS = [['Референс', 'Референсы'], ['Покупка', 'Покупки'], ['Сайт', 'Сайты']];
+const STYLE_CATS = ['Образы', 'Верх', 'Низ', 'Платья', 'Верхняя одежда', 'Обувь', 'Сумки и аксессуары', 'Другое'];
+
+function viewStyle() {
+  const all = S.data.style.map((x, i) => ({ x, i })).filter(({ x }) => x.owner === ui.sOwner);
+  const owners = OWNERS.map((o) => `<button class="p ${ui.sOwner === o ? 'on' : ''}" data-act="sOwner" data-v="${o}">${o}</button>`).join('');
+  const kinds = STYLE_KINDS.map(([k, t]) => `<button class="p ${ui.sKind === k ? 'on' : ''}" data-act="sKind" data-v="${k}">${t} · ${all.filter(({ x }) => x.kind === k).length}</button>`).join('');
+  const ofKind = all.filter(({ x }) => x.kind === ui.sKind);
+  const cats = [...new Set(ofKind.map(({ x }) => x.category).filter(Boolean))];
+  if (ui.sCat && !cats.includes(ui.sCat)) ui.sCat = '';
+  const list = ofKind.filter(({ x }) => !ui.sCat || x.category === ui.sCat);
+  const chips = ui.sKind !== 'Сайт' && cats.length > 1
+    ? `<div class="f wrap"><button class="p ${ui.sCat ? '' : 'on'}" data-act="sCat" data-v="">Все</button>${cats.map((c) => `<button class="p ${ui.sCat === c ? 'on' : ''}" data-act="sCat" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`
+    : '';
+  const addLabel = { Референс: '+ Добавить референс', Покупка: '+ Добавить покупку', Сайт: '+ Добавить сайт' }[ui.sKind];
+  let summary = '';
+  if (ui.sKind === 'Покупка' && ofKind.length) {
+    const tot = {};
+    ofKind.forEach(({ x }) => { if (x.price > 0) tot[x.currency] = L.round2((tot[x.currency] || 0) + x.price); });
+    const sum = Object.entries(tot).map(([c, v]) => L.fmt(v, c)).join(' + ');
+    if (sum) summary = `<div class="m">Куплено: <b>${ofKind.length}</b>, потрачено <b>${sum}</b></div>`;
+  }
+  const card = ({ x, i }) => {
+    const link = safeUrl(x.link);
+    const host = link ? link.replace(/^https?:\/\/(www\.)?/i, '').split(/[/?#]/)[0] : '';
+    const open = link ? `<a class="lnk" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(host)} ↗</a>` : '';
+    const cat = x.category ? badge(x.category) : '';
+    const act = `<div class="f"><button class="o sm" data-act="styleDel" data-v="${i}">Удалить</button></div>`;
+    if (x.kind === 'Референс') {
+      return `<section class="c sref clk" role="button" tabindex="0" data-act="styleEdit" data-v="${i}" aria-label="Изменить: ${esc(x.name)}">${img(x.image, x.name, 'sphoto')}<div class="row"><h2>${esc(x.name)}</h2>${cat}</div>${x.desc ? `<div class="m">${esc(x.desc)}</div>` : ''}${open}${act}</section>`;
+    }
+    if (x.kind === 'Покупка') {
+      return `<section class="c clk" role="button" tabindex="0" data-act="styleEdit" data-v="${i}" aria-label="Изменить: ${esc(x.name)}"><div class="f">${img(x.image, x.name)}<div class="grow"><div class="row"><h2>${esc(x.name)}</h2>${cat}</div>
+        <div class="m">${[x.store, x.size ? 'размер ' + x.size : '', x.date ? ruDate(x.date) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+        ${x.price > 0 ? `<div><b>${L.fmt(x.price, x.currency)}</b></div>` : ''}
+        ${x.desc ? `<div class="m">${esc(x.desc)}</div>` : ''}${open}</div></div>${act}</section>`;
+    }
+    return `<section class="c clk" role="button" tabindex="0" data-act="styleEdit" data-v="${i}" aria-label="Изменить: ${esc(x.name)}"><div class="f">${img(x.image, x.name)}<div class="grow"><h2>${esc(x.name)}</h2>${x.desc ? `<div class="m">${esc(x.desc)}</div>` : ''}${open}</div></div>${act}</section>`;
+  };
+  return `<div class="f">${owners}</div><div class="f">${kinds}</div>${chips}
+    <div class="f"><button class="primary grow" data-act="addStyle">${addLabel}</button></div>${summary}
+    <div class="cards ${ui.sKind === 'Референс' ? 'gallery' : ''}">${list.map(card).join('') || '<div class="m">Пока пусто.</div>'}</div>`;
+}
+
+function formStyle(x) {
+  const edit = !!x;
+  const kind = edit ? x.kind : ui.sKind;
+  const cur = x || {};
+  const common = [
+    { name: 'name', label: kind === 'Сайт' ? 'Название сайта' : 'Название', required: true, value: cur.name || '' },
+    { name: 'link', label: kind === 'Референс' ? 'Ссылка на источник' : kind === 'Покупка' ? 'Ссылка на товар' : 'Ссылка на сайт', type: 'url', value: cur.link || '', placeholder: 'https://...', required: kind === 'Сайт' },
+  ];
+  const photo = { name: 'image', label: kind === 'Сайт' ? 'Картинка (необязательно)' : 'Фото', type: 'photo', value: cur.image || '' };
+  const desc = { name: 'desc', label: kind === 'Сайт' ? 'Чем полезен' : 'Описание', value: cur.desc || '' };
+  const category = { name: 'category', label: 'Категория', type: 'select', options: ['', ...STYLE_CATS], value: cur.category || '' };
+  const fields = kind === 'Покупка'
+    ? [...common, photo, category, { name: 'store', label: 'Магазин', value: cur.store || '' }, { name: 'price', label: 'Цена', type: 'number', value: cur.price || '' }, { name: 'currency', label: 'Валюта', type: 'select', options: ['₪', '₽', '$', '€'], value: cur.currency || '₪' }, { name: 'size', label: 'Размер', value: cur.size || '' }, { name: 'date', label: 'Дата покупки', type: 'date', value: cur.date || L.iso(today) }, desc]
+    : kind === 'Референс' ? [...common, photo, category, desc]
+      : [...common, desc, photo];
+  openForm({
+    title: edit ? `Изменить: ${cur.name}` : { Референс: 'Новый референс', Покупка: 'Новая покупка', Сайт: 'Новый сайт' }[kind],
+    submit: edit ? 'Сохранить изменения' : 'Сохранить',
+    fields,
+    onSubmit: (v) => {
+      const data = { kind, name: v.name.trim(), link: (v.link || '').trim(), image: (v.image || '').trim(), desc: (v.desc || '').trim(), category: v.category || '', store: (v.store || '').trim(), price: L.num(v.price), currency: v.currency || '₪', size: (v.size || '').trim(), date: v.date || '' };
+      return edit ? S.updateStyle(x, data) : S.addStyle({ owner: ui.sOwner, ...data });
+    },
+  });
+}
+
+const VIEWS = { home: viewHome, budget: viewBudget, shop: viewShop, recipes: viewRecipes, wish: viewWish, travel: viewTravel, style: viewStyle };
+const TITLES = { home: 'Главная', budget: 'Бюджет', shop: 'Покупки', recipes: 'Рецепты', wish: 'Вишлист', travel: 'Путешествия', style: 'Стиль' };
 
 function render() {
   const scroll = window.scrollY;
@@ -977,6 +1048,16 @@ const ACTIONS = {
   owner: (v) => { ui.owner = v; render(); },
   onlySale: () => { ui.onlySale = !ui.onlySale; render(); },
   addWish: () => formWish(),
+  sOwner: (v) => { ui.sOwner = v; ui.sCat = ''; render(); },
+  sKind: (v) => { ui.sKind = v; ui.sCat = ''; render(); },
+  sCat: (v) => { ui.sCat = v; render(); },
+  addStyle: () => formStyle(),
+  styleEdit: (v) => { const x = S.data.style[+v]; if (x) formStyle(x); },
+  styleDel: (v) => {
+    const x = S.data.style[+v];
+    if (!x) return;
+    openForm({ title: `Удалить «${x.name}»?`, fields: [], submit: 'Удалить', hint: 'Запись будет удалена из списка и из таблицы.', onSubmit: () => S.deleteStyle(x) });
+  },
   addSmall: () => formSmall(),
   smallEdit: (v) => { const x = S.data.smalls[+v]; if (x) formSmall(x); },
   smallDel: (v) => {

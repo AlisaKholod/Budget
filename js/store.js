@@ -19,7 +19,7 @@ export const status = { mode: 'demo', offline: false, error: '', missing: [], sc
 export let data = emptyData();
 
 export function emptyData() {
-  return { ops: [], cats: [], wishes: [], future: [], planWeeks: [], tracked: [], trips: [], places: [], smalls: [], lodging: [] };
+  return { ops: [], cats: [], wishes: [], future: [], planWeeks: [], tracked: [], trips: [], places: [], smalls: [], lodging: [], style: [] };
 }
 
 export function saveSettings(patch) {
@@ -68,6 +68,10 @@ export function fromSheets(all) {
     if (!r[0]) continue;
     d.lodging.push({ _row: row, tripId: str(r[0]), name: str(r[1]), from: dateStr(r[2]), to: dateStr(r[3]), price: num(r[4]), currency: str(r[5]) || '₪', link: str(r[6]), image: str(r[7]) });
   }
+  for (const { r, row } of rows(all['Стиль'])) {
+    if (!r[2]) continue;
+    d.style.push({ _row: row, kind: str(r[0]) || 'Референс', owner: str(r[1]) || 'Я', name: str(r[2]), image: str(r[3]), link: str(r[4]), desc: str(r[5]), category: str(r[6]), store: str(r[7]), price: num(r[8]), currency: str(r[9]) || '₪', size: str(r[10]), date: dateStr(r[11]) });
+  }
   for (const { r, row } of rows(all['Мелкие покупки'])) {
     if (!r[0]) continue;
     d.smalls.push({ _row: row, name: str(r[0]), desc: str(r[1]), image: str(r[2]), who: str(r[3]), date: dateStr(r[4]) });
@@ -84,6 +88,7 @@ const wishRow = (w) => [w.owner, w.name, w.price, w.currency, w.link, w.desc, w.
 const futureRow = (f) => [f.date, f.name, f.amount, f.currency, f.source, f.note || ''];
 const planRow = (p) => [p.weekStart, p.name, p.plan, p.currency, p.category || 'Продукты', p.sub || '', p.budget || ''];
 const trackedRow = (t) => [t.name, t.store, t.branch, t.threshold, t.last || '', t.onSale ? 'да' : '', t.checked || '', t.image || ''];
+const styleRow = (x) => [x.kind, x.owner, x.name, x.image || '', x.link || '', x.desc || '', x.category || '', x.store || '', x.price || '', x.currency || '', x.size || '', x.date || ''];
 const smallRow = (x) => [x.name, x.desc || '', x.image || '', x.who || '', x.date || ''];
 const tripRow = (t) => [t.id, t.name, t.best, t.start, t.flights, t.stay, t.food, t.transport, t.fun, t.currency, t.fareDrop || '', t.image || '', t.end || '', t.flightLink || '', t.flightMin || '', t.flightCur || '', t.flightChecked || ''];
 const lodgingRow = (x) => [x.tripId, x.name, x.from || '', x.to || '', x.price || '', x.currency || '₪', x.link || '', x.image || ''];
@@ -115,7 +120,7 @@ async function loadAll() {
   const d = fromSheets(all);
   const cache = read(LS.cache, {});
   status.missing = [];
-  for (const [key, sheet] of [['lodging', 'Жильё'], ['smalls', 'Мелкие покупки'], ['trips', 'Поездки'], ['places', 'Места']]) {
+  for (const [key, sheet] of [['style', 'Стиль'], ['lodging', 'Жильё'], ['smalls', 'Мелкие покупки'], ['trips', 'Поездки'], ['places', 'Места']]) {
     if (!all[sheet]) { d[key] = (data[key] && data[key].length ? data[key] : cache[key]) || []; status.missing.push(sheet); }
   }
   return d;
@@ -267,6 +272,35 @@ export async function lookupPrice(url, mode) {
     if (/нельзя менять|Неизвестное действие/.test(m)) return { ok: false, error: 'Скрипт в таблице устарел: вставь новый Code.gs и создай новую версию развёртывания (инструкция в apps-script/README.md).' };
     return { ok: false, error: m };
   }
+}
+
+export async function addStyle(x) {
+  data.style.push(x);
+  persist();
+  return addRemote({ action: 'append', sheet: 'Стиль', values: styleRow(x) });
+}
+
+export async function updateStyle(x, patch) {
+  Object.assign(x, patch);
+  persist();
+  if (!isSheetMode()) return '';
+  if (!x._row) return 'Строка ещё не получила номер, обнови страницу.';
+  return remote({ action: 'update', sheet: 'Стиль', row: x._row, col: 1, values: styleRow(x) });
+}
+
+export async function deleteStyle(x) {
+  const i = data.style.indexOf(x);
+  if (i < 0) return '';
+  const row = x._row;
+  if (isSheetMode()) {
+    if (!row) return 'Строка ещё не получила номер, обнови страницу.';
+    const err = await remote({ action: 'deleteRow', sheet: 'Стиль', row, checkCol: 3, checkValue: x.name });
+    if (err) return err;
+    data.style.forEach((y) => { if (y._row > row) y._row -= 1; });
+  }
+  data.style.splice(i, 1);
+  persist();
+  return '';
 }
 
 export async function addSmall(x) {
@@ -471,6 +505,11 @@ export function seed(today) {
   op(iso(cur.start), 'Расход', 'IL', 'Продукты', 'Еда', 'Молоко 3% картон', 7.35, '₪');
   op(iso(cur.start), 'Расход', 'IL', 'Продукты', 'Алкоголь', 'Вино', 37.9, '₪');
 
+  d.style.push(
+    { kind: 'Референс', owner: 'Я', name: 'Льняной образ на лето', image: '', link: '', desc: 'Светлые тона, свободный крой', category: 'Образы', store: '', price: 0, currency: '₪', size: '', date: '' },
+    { kind: 'Покупка', owner: 'Я', name: 'Джинсы прямые', image: '', link: '', desc: 'Тёмно-синие', category: 'Низ', store: 'Zara', price: 249, currency: '₪', size: 'M', date: iso(today) },
+    { kind: 'Сайт', owner: 'Я', name: 'Zara Israel', image: '', link: 'https://www.zara.com/il/', desc: 'Доставка по Израилю, примерка в магазине', category: '', store: '', price: 0, currency: '₪', size: '', date: '' }
+  );
   d.smalls.push(
     { name: 'Батарейки AA', desc: 'Для пульта, 4 штуки', image: '', who: 'Я', date: iso(today) },
     { name: 'Лампочка в коридор', desc: 'Тёплый свет, цоколь E27', image: '', who: 'Муж', date: iso(today) }
