@@ -218,6 +218,13 @@ function viewBudget() {
   const tiles = L.futureTiles(fut, nowIdx).map((x) => `<div class="k">${esc(x.title)}<b>${L.fmt(x.total, cur)}</b></div>`).join('');
   const res = L.reserve(fut);
 
+  const PAL = ['#4F46E5', '#D85A30', '#0E7490', '#BA7517', '#D4537E', '#7C3AED', '#1D9E75', '#5D5F66'];
+  const catSum = cats.reduce((a, c) => a + c.total, 0);
+  let acc = 0;
+  const stops = cats.map((c, k) => { const a = acc; acc += (c.total / (catSum || 1)) * 100; return `${PAL[k % PAL.length]} ${a.toFixed(2)}% ${Math.min(100, acc).toFixed(2)}%`; }).join(',');
+  const donut = cats.length && catSum > 0
+    ? `<div class="donut-row"><div class="donut" role="img" aria-label="Доли категорий" style="background:conic-gradient(${stops})"><div><b>${L.fmt(catSum, cur)}</b></div></div><div class="legend">${cats.slice(0, 8).map((c, k) => `<div><span class="dot" style="background:${PAL[k % PAL.length]};margin:0 6px 0 0"></span>${esc(c.name)} ${Math.round((c.total / catSum) * 100)}%</div>`).join('')}</div></div>`
+    : '';
   const series = L.monthlySeries(d.ops, ui.country, idx, 6);
   const mx = Math.max(1, ...series.map((s) => Math.max(s.expense, s.saved)));
   const chart = series.map((s, i) => {
@@ -233,6 +240,7 @@ function viewBudget() {
   <div class="f"><div class="k">Расходы<b>${L.fmt(t.expense, cur)}</b></div><div class="k">Доходы<b>${L.fmt(t.income, cur)}</b></div><div class="k">Остаток<b>${L.fmt(t.balance, cur)}</b></div></div>
   <section class="c"><h2>Детализация</h2>
     <div class="f"><button class="p ${ui.dtab === 'exp' ? 'on' : ''}" data-act="dtab" data-v="exp">Расходы</button><button class="p ${ui.dtab === 'inc' ? 'on' : ''}" data-act="dtab" data-v="inc">Доходы</button></div>
+    ${donut}
     ${detail}
     ${ui.dtab === 'exp' ? `<div class="m top">Запланировано на ближайшие месяцы</div><div class="f">${tiles}</div>` : ''}
   </section>
@@ -299,7 +307,9 @@ function shopWeeks() {
     if (w.n === sel) {
       panel = `<section class="c wk-panel"><div class="row"><h2>Неделя ${w.n} · ${L.ddmm(w.start)} – ${L.ddmm(w.end)}</h2>${diffBadge}</div>${summary}${weekBody(w, wp, pf)}</section>`;
     }
-    return `<section class="c wk ${w.n === sel ? 'sel' : ''}"><button class="hd" data-act="openWeek" data-v="${w.n}" aria-expanded="${open}"><span>Неделя ${w.n}<span class="m sub">${L.ddmm(w.start)} – ${L.ddmm(w.end)}</span></span><span class="chev">${open ? '▾' : '▸'}</span></button>
+    const rp = wp.budget > 0 ? Math.round((pf.factTotal / wp.budget) * 100) : pf.planTotal > 0 ? Math.round((pf.factTotal / pf.planTotal) * 100) : 0;
+    const ring = `<span class="ring" style="--p:${Math.min(100, rp)}%;--c:${over ? 'var(--bad)' : 'var(--accent)'}"><i>${hasFact ? rp + '%' : '–'}</i></span>`;
+    return `<section class="c wk ${w.n === sel ? 'sel' : ''}"><button class="hd" data-act="openWeek" data-v="${w.n}" aria-expanded="${open}"><span class="f" style="flex-wrap:nowrap;gap:12px">${ring}<span>Неделя ${w.n}<span class="m sub">${L.ddmm(w.start)} – ${L.ddmm(w.end)}</span></span></span><span class="chev">${open ? '▾' : '▸'}</span></button>
       ${summary}
       ${open ? `<div class="wk-inline">${weekBody(w, wp, pf)}</div>` : ''}</section>`;
   }).join('');
@@ -547,9 +557,19 @@ function viewStyle() {
     }
     return `<section class="c clk" role="button" tabindex="0" data-act="styleEdit" data-v="${i}" aria-label="Изменить: ${esc(x.name)}"><div class="f">${img(x.image, x.name)}<div class="grow"><h2>${esc(x.name)}</h2>${x.desc ? `<div class="m">${esc(x.desc)}</div>` : ''}${open}</div></div>${act}</section>`;
   };
+  const tile = ({ x, i }, n) => {
+    const u = safeUrl(x.image);
+    const hue = [...String(x.name)].reduce((a, c) => a + c.charCodeAt(0), 0) % WALL_COLORS.length;
+    const photo = u ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<div class="wph" style="height:${WALL_H[n % WALL_H.length]}px;background:${WALL_COLORS[hue]}">${esc(String(x.name || '?').charAt(0).toUpperCase())}</div>`;
+    const price = x.kind === 'Покупка' && x.price > 0 ? `<span class="wpr">${esc(L.fmt(x.price, x.currency))}</span>` : '';
+    return `<button class="wt" data-act="styleEdit" data-v="${i}" aria-label="Изменить: ${esc(x.name)}"><div class="wp">${photo}${price}${x.category ? `<span class="wsl">${esc(x.category)}</span>` : ''}</div><div class="wn">${esc(x.name)}</div></button>`;
+  };
+  const body = ui.sKind === 'Сайт'
+    ? `<div class="cards">${list.map(card).join('') || '<div class="m">Пока пусто.</div>'}</div>`
+    : list.length ? `<div class="wall">${list.map(tile).join('')}</div>` : '<div class="m">Пока пусто.</div>';
   return `<div class="f">${owners}</div><div class="f">${kinds}</div>${chips}
     <div class="f"><button class="primary grow" data-act="addStyle">${addLabel}</button></div>${summary}
-    <div class="cards ${ui.sKind === 'Референс' ? 'gallery' : ''}">${list.map(card).join('') || '<div class="m">Пока пусто.</div>'}</div>`;
+    ${body}`;
 }
 
 function formStyle(x) {
@@ -574,6 +594,13 @@ function formStyle(x) {
     onSubmit: (v) => {
       const data = { kind, name: v.name.trim(), link: (v.link || '').trim(), image: (v.image || '').trim(), desc: (v.desc || '').trim(), category: v.category || '', store: (v.store || '').trim(), price: L.num(v.price), currency: v.currency || '₪', size: (v.size || '').trim(), date: v.date || '' };
       return edit ? S.updateStyle(x, data) : S.addStyle({ owner: ui.sOwner, ...data });
+    },
+    onOpen: (form) => {
+      if (!edit) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'o'; b.textContent = 'Удалить';
+      b.dataset.act = 'styleDel'; b.dataset.v = String(S.data.style.indexOf(x));
+      form.appendChild(b);
     },
   });
 }
