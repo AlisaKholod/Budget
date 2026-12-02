@@ -69,7 +69,7 @@ function viewHome() {
     <span class="hero-sun" aria-hidden="true"></span>
     <svg class="hero-art" viewBox="0 0 400 160" preserveAspectRatio="none" aria-hidden="true">
       <path d="M0 118 C70 84 130 94 200 112 S330 138 400 98 V160 H0Z" fill="#9CCFC4" opacity=".55"/>
-      <path d="M0 138 C90 108 170 124 250 138 S360 150 400 128 V160 H0Z" fill="#0F766E" opacity=".32"/>
+      <path d="M0 138 C90 108 170 124 250 138 S360 150 400 128 V160 H0Z" fill="#4F46E5" opacity=".32"/>
     </svg>
     <div class="hero-txt"><span class="m cap">${esc(date)}</span><h2 class="hero-h">${greeting()}!</h2><span class="m">Наш дом: деньги, покупки, еда и планы</span></div>
   </section>
@@ -421,19 +421,26 @@ function viewTravel() {
   return trip ? tripDetail(trip) : tripList();
 }
 
+// Заглушка для поездки без фото: небо, солнце, облака и самолёт
+function planeArt(h, seed) {
+  const sky = [['#4F46E5', '#F4A38C'], ['#2B6CB0', '#F6D6A8'], ['#7C3AED', '#F9B4C8'], ['#0E7490', '#FCE2B0']][seed % 4];
+  const id = 'sk' + seed;
+  return `<svg viewBox="0 0 200 ${h}" height="${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
+    <rect width="200" height="${h}" fill="url(#${id})"/><circle cx="150" cy="${Math.round(h * 0.68)}" r="22" fill="#fff" opacity=".35"/>
+    <g fill="#fff" opacity=".85"><ellipse cx="45" cy="${Math.round(h * 0.78)}" rx="34" ry="9"/><ellipse cx="68" cy="${Math.round(h * 0.74)}" rx="24" ry="9"/><ellipse cx="150" cy="${Math.round(h * 0.3)}" rx="28" ry="7"/></g>
+    <g transform="translate(100 ${Math.round(h * 0.42)}) rotate(-28)" fill="#fff"><path d="M-34 0 L26 -6 Q38 0 26 6 Z"/><path d="M-6 -2 L-18 -26 L-8 -26 L12 -4Z"/><path d="M-6 2 L-18 26 L-8 26 L12 4Z"/><path d="M-32 -1 L-40 -12 L-32 -12 L-24 -2Z"/></g></svg>`;
+}
+
 function tripList() {
   const trips = S.data.trips;
-  const fares = trips.filter((t) => t.fareDrop > 0);
-  const months = Array.from({ length: 12 }, (_, o) => {
-    const idx = nowIdx + o;
-    const k = trips.findIndex((t) => L.parseDate(t.start) && L.monthIndex(L.parseDate(t.start)) === idx);
-    return `<div class="mo ${k >= 0 ? 'on' : ''}">${L.MONTHS_SHORT[idx % 12]}<b>${k >= 0 ? k + 1 : ''}</b></div>`;
+  const tiles = trips.map((t, n) => {
+    const u = safeUrl(t.image);
+    const h = WALL_H[(n + 1) % WALL_H.length] + 40;
+    const art = u ? `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : planeArt(h, n);
+    return `<button class="wt trip" data-act="trip" data-v="${esc(t.id)}" aria-label="${esc(t.name)}"><div class="wp">${art}${t.fareDrop > 0 ? `<span class="wsl">Билеты −${t.fareDrop}%</span>` : ''}<div class="wcap"><b>${esc(t.name)}</b><span>${esc(tripWhen(t).split(' · ')[0] || 'Даты не заданы')}</span></div></div></button>`;
   }).join('');
-  return `
-  ${fares.length ? `<section class="c hl"><div class="row"><h2>Скидки на авиабилеты</h2>${badge(fares.length + ' направл.', 'ok')}</div><div class="m">${fares.map((t) => esc(t.name) + ' −' + t.fareDrop + '%').join(', ')}</div></section>` : ''}
-  <section class="c"><h2>Ближайшие 12 месяцев</h2><div class="mg">${months}</div><div class="m">Цифра в месяце означает номер поездки.</div></section>
-  ${trips.map((t) => `<button class="tw" data-act="trip" data-v="${esc(t.id)}">${img(t.image, t.name, 'tp')}<div class="tb"><b>${esc(t.name)}</b><span class="m">${esc(tripWhen(t) || 'Даты не заданы')}</span><span class="m">Лучшие месяцы</span><b>${esc(t.best || '—')}</b><span class="m">Бюджет ≈ ${L.fmt(L.tripBudget(t, tripLodging(t.id).map((o) => o.x)), t.currency)}</span>${t.fareDrop > 0 ? badge('Билеты −' + t.fareDrop + '%', 'ok') : ''}</div></button>`).join('') || '<div class="m">Поездок пока нет.</div>'}
-  <button class="o" data-act="addTrip">+ Новая поездка</button>`;
+  return `${tiles ? `<div class="wall">${tiles}</div>` : '<div class="m">Поездок пока нет.</div>'}
+  <button class="primary" data-act="addTrip">+ Новая поездка</button>`;
 }
 
 function routeMap(rows) {
